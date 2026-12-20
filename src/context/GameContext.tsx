@@ -6,6 +6,29 @@ import { useToast } from "@/components/ui/use-toast";
 import { format } from "date-fns";
 import { secureStorage, CACHE_KEYS, isOnline, offlineQueue, setupOnlineStatusHandlers } from "@/lib/pwaUtils";
 
+// Supabase caps each response. Only cache the archive after every page succeeds.
+async function fetchDailyWords(): Promise<DailyWord[]> {
+  const words: DailyWord[] = [];
+  const pageSize = 1000;
+  while (true) {
+    const { data, error, count } = await supabase
+      .from('daily_words')
+      .select('id, date, word, hints, is_active', { count: 'exact' })
+      .order('date', { ascending: false })
+      .order('id')
+      .range(words.length, words.length + pageSize - 1);
+    if (error) throw error;
+    words.push(...data);
+    if (count !== null && words.length >= count) break;
+    if (!data.length) {
+      if (count !== null) throw new Error("Incomplete daily word archive");
+      break;
+    }
+  }
+  secureStorage.set(CACHE_KEYS.DAILY_WORDS, words);
+  return words;
+}
+
 interface GameContextType {
   gameState: GameState;
   isLoading: boolean;
@@ -65,18 +88,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         
         if (isOnline()) {
           try {
-            const response = await supabase
-              .from('daily_words')
-              .select('*')
-              .order('date', { ascending: false });
-            
-            data = response.data;
-            error = response.error;
-            
-            // Cache the data if successful
-            if (data && !error) {
-              secureStorage.set(CACHE_KEYS.DAILY_WORDS, data);
-            }
+            data = await fetchDailyWords();
           } catch (apiError) {
             console.warn("Failed to fetch daily words online, trying cache:", apiError);
             error = apiError;
@@ -109,13 +121,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         const yesterdayDate = getYesterdayDate();
         
         if (data && data.length > 0) {
-          setDailyWords(data.map(item => ({
-            id: item.id,
-            word: item.word,
-            date: item.date,
-            hints: item.hints,
-            is_active: item.is_active
-          })));
+          setDailyWords(data);
           
           // Look for yesterday's word by default
           const yesterdayWordData = data.find(w => w.date === yesterdayDate && w.is_active);
@@ -230,22 +236,7 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
         }
       }
 
-      // Refresh daily words and other data
-      const { data } = await supabase
-        .from('daily_words')
-        .select('*')
-        .order('date', { ascending: false });
-      
-      if (data) {
-        secureStorage.set(CACHE_KEYS.DAILY_WORDS, data);
-        setDailyWords(data.map(item => ({
-          id: item.id,
-          word: item.word,
-          date: item.date,
-          hints: item.hints,
-          is_active: item.is_active
-        })));
-      }
+      setDailyWords(await fetchDailyWords());
     } catch (error) {
       console.warn("Failed to sync offline data:", error);
     }
@@ -508,24 +499,8 @@ export const GameProvider = ({ children }: { children: ReactNode }) => {
       
       if (result.error) throw result.error;
       
-      // Refresh daily words list
-      const { data: updatedWords, error: refreshError } = await supabase
-        .from('daily_words')
-        .select('*')
-        .order('date', { ascending: false });
-        
-      if (refreshError) throw refreshError;
-      
-      if (updatedWords) {
-        setDailyWords(updatedWords.map(item => ({
-          id: item.id,
-          word: item.word,
-          date: item.date,
-          hints: item.hints,
-          is_active: item.is_active
-        })));
-      }
-      
+      setDailyWords(await fetchDailyWords());
+
       // Update current word if we're setting word for the current game date
       if (date === gameState.wordDate) {
         setCurrentWord(word);
