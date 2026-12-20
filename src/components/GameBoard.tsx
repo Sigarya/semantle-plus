@@ -445,7 +445,7 @@ const GameBoard = React.memo(() => {
 
       {gameState.guesses.length === 0 && !gameState.isComplete && (
         <div className="game-empty text-muted-foreground">
-          עדיין אין ניחושים. התחל לנחש!
+          עדיין אין ניחושים. אפשר להתחיל לנחש!
         </div>
       )}
     </div>
