@@ -1,5 +1,7 @@
 import GameDatePicker from "@/components/GameDatePicker";
 import React, { useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { getLastMultiplayerNickname } from "@/lib/multiplayerNickname";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,9 +27,12 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   isLoading
 }) => {
   const { toast } = useToast();
+  const { currentUser } = useAuth();
   
   const [mode, setMode] = useState<'lobby' | 'create' | 'join'>('lobby');
-  const [nickname, setNickname] = useState("");
+  const [savedNickname] = useState(getLastMultiplayerNickname);
+  const [editedNickname, setNickname] = useState<string | null>(null);
+  const nickname = editedNickname ?? (savedNickname || currentUser?.username.slice(0, 20) || "");
   const [roomCode, setRoomCode] = useState("");
 
 

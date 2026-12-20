@@ -1,3 +1,4 @@
+import { saveMultiplayerNickname } from "@/lib/multiplayerNickname";
 import { roomTicket } from "@/lib/roomTicket";
 import { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from "react";
 import { MultiplayerGameState, GameRoom, RoomPlayer, RoomGuess } from "@/types/multiplayer";
@@ -203,6 +204,7 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
       setGameState({ room: { ...roomData, round_no: 1 }, players: [playerData], guesses: [], currentPlayer: playerData, isComplete: false, currentWord });
       
       setupRealtimeAndPresence(roomData.id, playerData, 1);
+      saveMultiplayerNickname(playerData.nickname);
       return roomCode;
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "An unknown error occurred.";
@@ -245,6 +247,7 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
       setGameState({ room, players: [], guesses: [], currentPlayer, isComplete: false, currentWord });
       
       setupRealtimeAndPresence(room.id, currentPlayer, room.round_no);
+      saveMultiplayerNickname(currentPlayer.nickname);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "שגיאה בהצטרפות לחדר";
       toast({ title: "שגיאה", description: errorMessage, variant: "destructive" });
