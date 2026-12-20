@@ -1,3 +1,4 @@
+import { roomTicket } from "@/lib/roomTicket";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useGame } from "@/context/GameContext";
 import { useMultiplayer } from "@/context/MultiplayerContext";
@@ -12,7 +13,7 @@ export default function Rematch() {
   const { dailyWords } = useGame();
   const room = gameState.room!;
   const player = gameState.currentPlayer!;
-  const [ticket] = useState(() => crypto.randomUUID());
+  const [ticket] = useState(() => roomTicket());
   const [status, setStatus] = useState<Status>();
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);

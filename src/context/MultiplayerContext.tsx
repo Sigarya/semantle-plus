@@ -1,3 +1,4 @@
+import { roomTicket } from "@/lib/roomTicket";
 import { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from "react";
 import { MultiplayerGameState, GameRoom, RoomPlayer, RoomGuess } from "@/types/multiplayer";
 import { supabase } from "@/integrations/supabase/client";
@@ -210,7 +211,7 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
       if (joinError || !currentPlayer) throw new Error("שגיאה בהצטרפות לחדר");
 
       const { data: latest, error: roundError } = await supabase.rpc('room_rematch', {
-        p_room: room.id, p_player: currentPlayer.id, p_ticket: crypto.randomUUID(), p_round: 0, p_action: 'status'
+        p_room: room.id, p_player: currentPlayer.id, p_ticket: roomTicket(), p_round: 0, p_action: 'status'
       }).single();
       if (roundError) throw roundError;
       room.round_no = latest.round_no;
