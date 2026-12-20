@@ -38,7 +38,7 @@ export default function GameHints({ date }: { date: string }) {
         <Button type="button" variant="outline" size="sm" className="gap-2"
           onClick={() => setShown(n => Math.min(4, n + 1))}>
           <Lightbulb size={16} aria-hidden="true" />
-          {shown ? "רמז נוסף" : "רמז"} ({shown + 1} מתוך 4)
+          רמז
         </Button>
       )}
     </section>
