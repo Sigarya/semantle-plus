@@ -38,7 +38,8 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
   
   const [isLoading, setIsLoading] = useState(false);
   const [realtimeChannel, setRealtimeChannel] = useState<RealtimeChannel | null>(null);
-  const [currentGuestId, setCurrentGuestId] = useState<string>(() => generateGuestId());
+  const [currentGuestId] = useState<string>(() => generateGuestId());
+  const [membershipTicket] = useState(roomTicket);
   const inactivityTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const activeRoomIdRef = useRef<string | null>(null);
@@ -167,9 +168,25 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
     setRealtimeChannel(channel);
   }, [realtimeChannel, syncGuesses, resetInactivityTimer]);
 
+  const setMembership = async (roomId: string, nickname: string, active: boolean) => {
+    const { data, error } = await supabase.rpc('set_room_membership', {
+      p_room: roomId,
+      p_ticket: membershipTicket,
+      p_guest: currentGuestId,
+      p_nickname: nickname,
+      p_active: active,
+    }).single();
+    if (error || !data) {
+      console.error("Room membership failed", { active, code: error?.code });
+      if (error?.message === "Room unavailable") throw new Error("החדר נסגר או אינו פעיל");
+      throw new Error(active ? "ההצטרפות נכשלה. אפשר לנסות שוב." : "היציאה נכשלה. אפשר לנסות שוב.");
+    }
+    return data;
+  };
+
   const createRoom = async (nickname: string, wordDate: string): Promise<string> => {
+    cleanupMultiplayer();
     setIsLoading(true);
-    cleanupMultiplayer(); // Start with a clean slate
     try {
       const { data: codeData, error: codeError } = await supabase.rpc('generate_room_code');
       if (codeError) throw new Error(`שגיאה ביצירת קוד חדר`);
@@ -178,8 +195,7 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
       const { data: roomData, error: roomError } = await supabase.from('game_rooms').insert({ room_code: roomCode, word_date: wordDate, guest_creator: currentGuestId }).select().single();
       if (roomError) throw new Error(`שגיאה ביצירת החדר`);
       
-      const { data: playerData, error: playerError } = await supabase.from('room_players').insert({ room_id: roomData.id, guest_id: currentGuestId, nickname, is_active: true }).select().single();
-      if (playerError) throw new Error("שגיאה בהצטרפות לחדר");
+      const playerData = await setMembership(roomData.id, nickname, true);
 
       const { data: wordData } = await supabase.rpc('get_active_word_for_date', { target_date: wordDate });
       const currentWord = wordData?.[0]?.word || null;
@@ -199,21 +215,27 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
   };
   
   const joinRoom = async (roomCode: string, nickname: string): Promise<void> => {
+    cleanupMultiplayer();
     setIsLoading(true);
-    cleanupMultiplayer(); // Start with a clean slate
     try {
       const { data: roomRpcData, error: roomError } = await supabase.rpc('get_room_with_players', { room_code_param: roomCode });
-      if (roomError || !roomRpcData?.[0]) throw new Error("החדר לא נמצא או לא פעיל");
+      if (roomError) {
+        console.error("Room lookup failed", roomError.code);
+        throw new Error("לא ניתן לבדוק את קוד החדר כרגע. אפשר לנסות שוב.");
+      }
+      if (!roomRpcData?.[0]) throw new Error("החדר לא נמצא או לא פעיל");
 
       const room: GameRoom = { round_no: 1, id: roomRpcData[0].room_id, room_code: roomRpcData[0].room_code, word_date: roomRpcData[0].word_date, created_by: roomRpcData[0].created_by, guest_creator: roomRpcData[0].guest_creator, created_at: new Date().toISOString(), is_active: true, max_players: 10 };
       
-      const { data: currentPlayer, error: joinError } = await supabase.from('room_players').upsert({ room_id: room.id, guest_id: currentGuestId, nickname, is_active: true }, { onConflict: 'room_id, guest_id' }).select().single();
-      if (joinError || !currentPlayer) throw new Error("שגיאה בהצטרפות לחדר");
+      const currentPlayer = await setMembership(room.id, nickname, true);
 
       const { data: latest, error: roundError } = await supabase.rpc('room_rematch', {
         p_room: room.id, p_player: currentPlayer.id, p_ticket: roomTicket(), p_round: 0, p_action: 'status'
       }).single();
-      if (roundError) throw roundError;
+      if (roundError) {
+        console.error("Round lookup failed", roundError.code);
+        throw new Error("טעינת הסיבוב נכשלה. אפשר לנסות להצטרף שוב.");
+      }
       room.round_no = latest.round_no;
       room.word_date = latest.word_date;
       const { data: wordData } = await supabase.rpc('get_active_word_for_date', { target_date: room.word_date });
@@ -251,12 +273,13 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
   const leaveRoom = async (): Promise<void> => {
     if (!gameState.currentPlayer || !realtimeChannel) return;
     
-    // Gracefully untrack from Presence and mark as inactive
-    await realtimeChannel.untrack();
-    await supabase.from('room_players').update({ is_active: false }).eq('id', gameState.currentPlayer.id);
-    
-    // Run the perfect cleanup
-    cleanupMultiplayer();
+    try {
+      await setMembership(gameState.currentPlayer.room_id, gameState.currentPlayer.nickname, false);
+      await realtimeChannel.untrack();
+      cleanupMultiplayer();
+    } catch (error) {
+      toast({ title: "שגיאה", description: error instanceof Error ? error.message : "היציאה נכשלה", variant: "destructive" });
+    }
   };
 
   return (

@@ -526,6 +526,10 @@ export type Database = {
       }
     }
     Functions: {
+      set_room_membership: {
+        Args: { p_room: string; p_ticket: string; p_guest: string; p_nickname: string; p_active: boolean }
+        Returns: Database["public"]["Tables"]["room_players"]["Row"][]
+      }
       room_rematch: {
         Args: { p_room: string; p_player: string; p_ticket: string; p_round: number; p_action: string; p_date?: string }
         Returns: { round_no: number; word_date: string; chooser_name: string | null; mine: boolean }[]
