@@ -65,7 +65,7 @@ const Multiplayer: React.FC = () => {
             isLoading={isLoading}
           />
         ) : (
-          <LazyMultiplayerGameBoard />
+          <LazyMultiplayerGameBoard key={gameState.room.round_no} />
         )}
       </div>
     </PageLayout>

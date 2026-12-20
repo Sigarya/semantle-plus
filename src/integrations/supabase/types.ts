@@ -290,6 +290,7 @@ export type Database = {
       }
       room_guesses: {
         Row: {
+          round_no: number
           created_at: string
           guess_order: number
           guess_word: string
@@ -301,6 +302,7 @@ export type Database = {
           similarity: number
         }
         Insert: {
+          round_no?: number
           created_at?: string
           guess_order: number
           guess_word: string
@@ -312,6 +314,7 @@ export type Database = {
           similarity: number
         }
         Update: {
+          round_no?: number
           created_at?: string
           guess_order?: number
           guess_word?: string
@@ -523,6 +526,10 @@ export type Database = {
       }
     }
     Functions: {
+      room_rematch: {
+        Args: { p_room: string; p_player: string; p_ticket: string; p_round: number; p_action: string; p_date?: string }
+        Returns: { round_no: number; word_date: string; chooser_name: string | null; mine: boolean }[]
+      }
       check_rate_limit: {
         Args: {
           _action_type: string

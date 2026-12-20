@@ -1,3 +1,4 @@
+import Rematch from "./Rematch";
 import React, { useState, useCallback, useMemo, useRef } from "react";
 import { useMultiplayer } from "@/context/MultiplayerContext";
 import { Button } from "@/components/ui/button";
@@ -106,6 +107,7 @@ const MultiplayerGameBoard = () => {
                 <CardTitle className="text-2xl font-bold">ניצחתם!</CardTitle>
                 <p className="mt-2 text-green-700 dark:text-green-300">מצאתם את המילה הסודית ביחד, כל הכבוד!</p>
               </div>
+              <Rematch />
               <Button onClick={leaveRoom} variant="outline" className="mt-2 border-green-300 hover:bg-green-100 text-green-800 dark:text-green-300 dark:border-green-700 dark:hover:bg-green-900/30">
                 עזוב חדר
               </Button>

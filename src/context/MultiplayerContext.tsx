@@ -9,6 +9,9 @@ interface MultiplayerContextType {
   isLoading: boolean;
   createRoom: (nickname: string, wordDate: string) => Promise<string>;
   joinRoom: (roomCode: string, nickname: string) => Promise<void>;
+  notifyRematch: () => void;
+  rematchRevision: number;
+  enterRound: (round: number, date: string) => void;
   makeGuess: (word: string) => Promise<void>;
   leaveRoom: () => Promise<void>;
   resetMultiplayerState: () => void;
@@ -77,13 +80,13 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
   }, [realtimeChannel]);
 
   // This function now only syncs guesses, as Presence handles the player list
-  const syncGuesses = useCallback(async (roomId: string) => {
+  const syncGuesses = useCallback(async (roomId: string, round: number) => {
     if (activeRoomIdRef.current !== roomId) return;
     try {
-      const { data, error } = await supabase.from('room_guesses').select('*, room_players!inner(nickname)').eq('room_id', roomId).order('guess_order', { ascending: true });
+      const { data, error } = await supabase.from('room_guesses').select('*, room_players!inner(nickname)').eq('room_id', roomId).eq('round_no', round).order('guess_order', { ascending: true });
       if (error) return;
       const guessesWithNicknames = data.map(g => ({ ...g, player_nickname: (g.room_players as any)?.nickname || 'Unknown' }));
-      setGameState(prev => (prev.room?.id === roomId ? { ...prev, guesses: guessesWithNicknames, isComplete: guessesWithNicknames.some(g => g.is_correct) } : prev));
+      setGameState(prev => (prev.room?.id === roomId && prev.room.round_no === round && prev.guesses.length <= data.length ? { ...prev, guesses: guessesWithNicknames, isComplete: guessesWithNicknames.some(g => g.is_correct) } : prev));
     } catch { /* ignore */ }
   }, []);
   
@@ -111,28 +114,51 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
     }, 25 * 60 * 1000); // 25 minutes
   }, [archiveRoomDueToInactivity]);
 
-  const setupRealtimeAndPresence = useCallback((roomId: string, player: RoomPlayer) => {
+  const [rematchRevision, setRematchRevision] = useState(0);
+  const notifyRematch = useCallback(() => {
+    void realtimeChannel?.send({ type: "broadcast", event: "rematch", payload: {} });
+  }, [realtimeChannel]);
+
+  const roundRef = useRef(1);
+
+  const enterRound = (round: number, date: string) => {
+    const room = gameState.room;
+    if (!room || round <= roundRef.current || room.id !== activeRoomIdRef.current) return;
+    roundRef.current = round;
+    const player = gameState.currentPlayer;
+    if (player) void realtimeChannel?.track({ id: player.id, nickname: player.nickname, guest_id: player.guest_id, round });
+    setGameState(prev => prev.room?.id !== room.id ? prev : {
+      ...prev, room: { ...room, round_no: round, word_date: date },
+      guesses: [], isComplete: false, currentWord: null
+    });
+    resetInactivityTimer(room.id);
+    void syncGuesses(room.id, round);
+  };
+
+  const setupRealtimeAndPresence = useCallback((roomId: string, player: RoomPlayer, round: number) => {
+    roundRef.current = round;
     if (realtimeChannel) {
       supabase.removeChannel(realtimeChannel);
     }
 
     const channel = supabase.channel(`room_${roomId}`, { config: { presence: { key: player.guest_id } } });
 
+    channel.on('broadcast', { event: 'rematch' }, () => setRematchRevision(n => n + 1));
     channel.on('presence', { event: 'sync' }, () => {
       const presenceState = channel.presenceState();
-      const activePlayers = Object.values(presenceState).map(p => (p[0] as any));
+      const activePlayers = Object.values(presenceState).map(p => (p[0] as any)).filter(p => (p.round ?? 1) === roundRef.current);
       setGameState(prev => ({ ...prev, players: activePlayers as RoomPlayer[] }));
     });
 
     channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'room_guesses', filter: `room_id=eq.${roomId}` }, () => {
-      syncGuesses(roomId);
+      syncGuesses(roomId, roundRef.current);
       resetInactivityTimer(roomId); // Any guess resets the timer!
     });
 
     channel.subscribe(async (status) => {
       if (status === 'SUBSCRIBED') {
-        await channel.track({ id: player.id, nickname: player.nickname, guest_id: player.guest_id });
-        await syncGuesses(roomId);
+        await channel.track({ id: player.id, nickname: player.nickname, guest_id: player.guest_id, round: roundRef.current });
+        await syncGuesses(roomId, roundRef.current);
         resetInactivityTimer(roomId); // Starting the session resets the timer
       }
     });
@@ -157,9 +183,9 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
       const { data: wordData } = await supabase.rpc('get_active_word_for_date', { target_date: wordDate });
       const currentWord = wordData?.[0]?.word || null;
       
-      setGameState({ room: roomData, players: [playerData], guesses: [], currentPlayer: playerData, isComplete: false, currentWord });
+      setGameState({ room: { ...roomData, round_no: 1 }, players: [playerData], guesses: [], currentPlayer: playerData, isComplete: false, currentWord });
       
-      setupRealtimeAndPresence(roomData.id, playerData);
+      setupRealtimeAndPresence(roomData.id, playerData, 1);
       return roomCode;
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "An unknown error occurred.";
@@ -178,18 +204,24 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
       const { data: roomRpcData, error: roomError } = await supabase.rpc('get_room_with_players', { room_code_param: roomCode });
       if (roomError || !roomRpcData?.[0]) throw new Error("החדר לא נמצא או לא פעיל");
 
-      const room: GameRoom = { id: roomRpcData[0].room_id, room_code: roomRpcData[0].room_code, word_date: roomRpcData[0].word_date, created_by: roomRpcData[0].created_by, guest_creator: roomRpcData[0].guest_creator, created_at: new Date().toISOString(), is_active: true, max_players: 10 };
+      const room: GameRoom = { round_no: 1, id: roomRpcData[0].room_id, room_code: roomRpcData[0].room_code, word_date: roomRpcData[0].word_date, created_by: roomRpcData[0].created_by, guest_creator: roomRpcData[0].guest_creator, created_at: new Date().toISOString(), is_active: true, max_players: 10 };
       
       const { data: currentPlayer, error: joinError } = await supabase.from('room_players').upsert({ room_id: room.id, guest_id: currentGuestId, nickname, is_active: true }, { onConflict: 'room_id, guest_id' }).select().single();
       if (joinError || !currentPlayer) throw new Error("שגיאה בהצטרפות לחדר");
 
+      const { data: latest, error: roundError } = await supabase.rpc('room_rematch', {
+        p_room: room.id, p_player: currentPlayer.id, p_ticket: crypto.randomUUID(), p_round: 0, p_action: 'status'
+      }).single();
+      if (roundError) throw roundError;
+      room.round_no = latest.round_no;
+      room.word_date = latest.word_date;
       const { data: wordData } = await supabase.rpc('get_active_word_for_date', { target_date: room.word_date });
       const currentWord = wordData?.[0]?.word || null;
 
       // Set minimal state; Presence and sync will fill in the rest
       setGameState({ room, players: [], guesses: [], currentPlayer, isComplete: false, currentWord });
       
-      setupRealtimeAndPresence(room.id, currentPlayer);
+      setupRealtimeAndPresence(room.id, currentPlayer, room.round_no);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "שגיאה בהצטרפות לחדר";
       toast({ title: "שגיאה", description: errorMessage, variant: "destructive" });
@@ -208,7 +240,8 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
       const { data, error } = await supabase.functions.invoke("calculate-similarity", { body: { guess: word, date: gameState.room.word_date } });
       if (error || data.error) throw new Error(data.error || "שגיאה בחישוב הדמיון");
       const { similarity, rank } = data;
-      await supabase.from('room_guesses').insert({ room_id: gameState.room.id, player_id: gameState.currentPlayer.id, guess_word: word, similarity, rank: rank || null, is_correct: similarity >= 0.99, guess_order: gameState.guesses.length + 1 });
+      const { error: insertError } = await supabase.from('room_guesses').insert({ round_no: gameState.room.round_no, room_id: gameState.room.id, player_id: gameState.currentPlayer.id, guess_word: word, similarity, rank: rank || null, is_correct: similarity >= 0.99, guess_order: gameState.guesses.length + 1 });
+      if (insertError) throw insertError;
     } catch (error) {
       throw new Error(error instanceof Error ? error.message : "שגיאה בניחוש המילה");
     }
@@ -226,7 +259,7 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <MultiplayerContext.Provider value={{ gameState, isLoading, createRoom, joinRoom, makeGuess, leaveRoom, resetMultiplayerState: cleanupMultiplayer }}>
+    <MultiplayerContext.Provider value={{ notifyRematch, rematchRevision, enterRound, gameState, isLoading, createRoom, joinRoom, makeGuess, leaveRoom, resetMultiplayerState: cleanupMultiplayer }}>
       {children}
     </MultiplayerContext.Provider>
   );

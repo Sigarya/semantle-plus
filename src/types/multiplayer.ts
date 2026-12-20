@@ -1,6 +1,7 @@
 export interface GameRoom {
   id: string;
   room_code: string;
+  round_no: number;
   word_date: string;
   created_by?: string; // Optional since guests won't have user IDs
   guest_creator?: string; // For guest-created rooms
