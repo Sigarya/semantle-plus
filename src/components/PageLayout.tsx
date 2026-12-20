@@ -38,8 +38,8 @@ const PageLayout = ({ children, title, description }: PageLayoutProps) => {
       </main>
       <footer className="site-footer">
         <div className="footer-main">
-          <a href="https://github.com/sigarya" target="_blank" rel="noopener noreferrer" dir="ltr">Made by Sigarya</a>
           <a href="https://ko-fi.com/sigarya" target="_blank" rel="noopener noreferrer">אוהבים לשחק? אפשר לקנות לי ☕</a>
+          <a href="https://github.com/sigarya" target="_blank" rel="noopener noreferrer" dir="ltr">Made by Sigarya</a>
         </div>
         <p className="footer-credits">
           פרויקט עצמאי בהשראת <a href="https://semantle.com" target="_blank" rel="noopener noreferrer">Semantle</a> של David Turner.

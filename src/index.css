@@ -398,7 +398,7 @@
 @layer components {
  .game-heading { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; }
  .game-heading .game-help-slot { justify-self: end; }
- .game-heading .game-shortcuts { grid-column: 1 / -1; justify-content: start; gap: 8px; }
+ .game-heading .game-shortcuts { grid-column: 1 / -1; justify-content: space-between; gap: 8px; }
  .game-date { font-size: .875rem; color: hsl(var(--muted-foreground)); }
  .game-date bdi { font-weight: 500; color: hsl(var(--foreground)); }
  .game-help-slot .game-help { color: hsl(var(--muted-foreground)); min-height: 44px; padding-inline: 8px; }
@@ -437,6 +437,6 @@
   .install-banner .install-home { padding-inline: 8px; font-size: .75rem; }
   .install-symbol { display: none; }
   .install-banner .install-later { grid-row: 1; grid-column: 2; font-size: .6875rem; padding-inline: 6px; }
-  .footer-main { flex-direction: column; gap: 4px; }
+  .footer-main { gap: 4px 12px; }
  }
 }
