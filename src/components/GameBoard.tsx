@@ -1,3 +1,4 @@
+import GameHints from "./GameHints";
 // GameBoard.tsx
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
@@ -431,6 +432,7 @@ const GameBoard = React.memo(() => {
             </form>
             {error && <Alert id="guess-error" role="alert" variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
           </div>
+          <GameHints key={gameState.wordDate} date={gameState.wordDate} />
         </>
       )}
 

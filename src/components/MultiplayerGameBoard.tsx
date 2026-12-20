@@ -1,3 +1,4 @@
+import GameHints from "./GameHints";
 import Rematch from "./Rematch";
 import React, { useState, useCallback, useMemo, useRef } from "react";
 import { useMultiplayer } from "@/context/MultiplayerContext";
@@ -146,6 +147,8 @@ const MultiplayerGameBoard = () => {
           </CardContent>
         </Card>
       )}
+
+      {!gameState.isComplete && <GameHints key={gameState.room.word_date} date={gameState.room.word_date} />}
 
       {gameState.guesses.length > 0 && <div className="guess-results">
         <h3 className="sr-only">{gameState.isComplete ? `כל הניחושים (${sortedGuesses.length})` : "ניחושים קודמים"}</h3>
