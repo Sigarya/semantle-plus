@@ -25,8 +25,8 @@ export default function GameHints({ date }: { date: string }) {
   if (hints?.length !== 4 || !hints.every(hint => hint?.trim())) return null;
 
   return (
-    <section dir="rtl" aria-label="רמזים" className="mt-3 space-y-2 text-sm">
-      <ol aria-live="polite" className="space-y-1">
+    <section dir="rtl" aria-label="רמזים" className="flex flex-col items-start gap-2 text-sm">
+      <ol aria-live="polite" className="w-full space-y-1 empty:hidden">
         {hints.slice(0, shown).map((hint, i) => (
           <li key={i} className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2">
             <span className="font-bold text-muted-foreground">{i + 1}</span>
