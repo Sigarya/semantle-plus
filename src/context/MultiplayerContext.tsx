@@ -4,6 +4,8 @@ import { createContext, useContext, useState, useEffect, ReactNode, useCallback,
 import { MultiplayerGameState, GameRoom, RoomPlayer, RoomGuess } from "@/types/multiplayer";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/components/ui/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
+import type { Database } from "@/integrations/supabase/types";
 import { RealtimeChannel } from "@supabase/supabase-js";
 
 interface MultiplayerContextType {
@@ -11,6 +13,7 @@ interface MultiplayerContextType {
   isLoading: boolean;
   createRoom: (nickname: string, wordDate: string) => Promise<string>;
   joinRoom: (roomCode: string, nickname: string) => Promise<void>;
+  roomChat: (message?: { id: string; body: string }) => Promise<Database["public"]["Functions"]["room_chat"]["Returns"]>;
   notifyRematch: () => void;
   rematchRevision: number;
   enterRound: (round: number, date: string) => void;
@@ -27,6 +30,7 @@ const generateGuestId = (): string => {
 
 export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   
   const [gameState, setGameState] = useState<MultiplayerGameState>({
     room: null,
@@ -117,6 +121,21 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
     }, 25 * 60 * 1000); // 25 minutes
   }, [archiveRoomDueToInactivity]);
 
+  const roomChat = async (message?: { id: string; body: string }) => {
+    const roomId = gameState.room?.id;
+    if (!roomId) throw new Error("Room unavailable");
+    const { data, error } = await supabase.rpc("room_chat", {
+      p_room: roomId, p_ticket: membershipTicket,
+      p_request: message?.id, p_body: message?.body,
+    });
+    if (error) throw error;
+    if (message && activeRoomIdRef.current === roomId) {
+      resetInactivityTimer(roomId);
+      void realtimeChannel?.send({ type: "broadcast", event: "chat", payload: {} });
+    }
+    return data;
+  };
+
   const [rematchRevision, setRematchRevision] = useState(0);
   const notifyRematch = useCallback(() => {
     void realtimeChannel?.send({ type: "broadcast", event: "rematch", payload: {} });
@@ -146,6 +165,11 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
 
     const channel = supabase.channel(`room_${roomId}`, { config: { presence: { key: player.guest_id } } });
 
+    channel.on('broadcast', { event: 'chat' }, () => {
+      if (activeRoomIdRef.current !== roomId) return;
+      resetInactivityTimer(roomId);
+      void queryClient.invalidateQueries({ queryKey: ["room-chat", roomId] });
+    });
     channel.on('broadcast', { event: 'rematch' }, () => setRematchRevision(n => n + 1));
     channel.on('presence', { event: 'sync' }, () => {
       const presenceState = channel.presenceState();
@@ -167,7 +191,7 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
     });
 
     setRealtimeChannel(channel);
-  }, [realtimeChannel, syncGuesses, resetInactivityTimer]);
+  }, [realtimeChannel, syncGuesses, resetInactivityTimer, queryClient]);
 
   const setMembership = async (roomId: string, nickname: string, active: boolean) => {
     const { data, error } = await supabase.rpc('set_room_membership', {
@@ -286,7 +310,7 @@ export const MultiplayerProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <MultiplayerContext.Provider value={{ notifyRematch, rematchRevision, enterRound, gameState, isLoading, createRoom, joinRoom, makeGuess, leaveRoom, resetMultiplayerState: cleanupMultiplayer }}>
+    <MultiplayerContext.Provider value={{ roomChat, notifyRematch, rematchRevision, enterRound, gameState, isLoading, createRoom, joinRoom, makeGuess, leaveRoom, resetMultiplayerState: cleanupMultiplayer }}>
       {children}
     </MultiplayerContext.Provider>
   );

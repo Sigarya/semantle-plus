@@ -1,3 +1,4 @@
+import RoomChat from "./RoomChat";
 import GameHints from "./GameHints";
 import Rematch from "./Rematch";
 import React, { useState, useCallback, useMemo, useRef } from "react";
@@ -14,6 +15,7 @@ const MultiplayerGameBoard = () => {
   const { gameState, makeGuess, leaveRoom } = useMultiplayer();
   const { toast } = useToast();
   const [guessInput, setGuessInput] = useState("");
+  React.useEffect(() => setGuessInput(""), [gameState.room?.round_no]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -130,6 +132,7 @@ const MultiplayerGameBoard = () => {
                 {copiedCode ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
               </button>
             </span>
+            <RoomChat />
           </div>
         </CardHeader>
       </Card>
